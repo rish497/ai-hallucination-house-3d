@@ -240,10 +240,11 @@ function createAudioEngine() {
       playNoise(active ? 0.32 : 0.14, active ? 0.08 : 0.04, active ? 1150 : 540);
       playBlip(active ? 560 : 240, 0.1, 0.035);
     },
-    flashlight() {
+    gunshot() {
       unlock();
-      playBlip(760, 0.08, 0.03, 'triangle');
-      playNoise(0.06, 0.025, 1500);
+      playNoise(0.1, 0.13, 1200);
+      playBlip(95, 0.12, 0.09, 'sawtooth');
+      window.setTimeout(() => playNoise(0.07, 0.055, 260, 'lowpass'), 35);
     },
     jumpscare() {
       unlock();
@@ -306,7 +307,7 @@ function App() {
   const [evidence, setEvidence] = useState(0);
   const [threat, setThreat] = useState(18);
   const [shiftElapsed, setShiftElapsed] = useState(0);
-  const [flashCooldown, setFlashCooldown] = useState(0);
+  const [gunCooldown, setGunCooldown] = useState(0);
   const [activeMonster, setActiveMonster] = useState<GeneratedMonsterInfo | null>(null);
   const [defeatedMonsters, setDefeatedMonsters] = useState(0);
   const targetDefeats = 5;
@@ -355,10 +356,17 @@ function App() {
       },
       onMonsterDefeated: (monster) => {
         setActiveMonster(null);
-        setDefeatedMonsters((count) => count + 1);
+        setDefeatedMonsters((count) => {
+          const nextCount = count + 1;
+          if (nextCount < targetDefeats) {
+            addLog('Generating the next AI hallucination bot...');
+            window.setTimeout(() => gameRef.current?.spawnGeneratedMonster(), 1250);
+          }
+          return nextCount;
+        });
         setScore((s) => s + 500);
         setThreat((t) => Math.max(0, t - 28));
-        addLog(`${monster.name} destabilized. Monster sample captured.`);
+        addLog(`${monster.name} destabilized. Bot sample captured.`);
       },
     });
     return () => gameRef.current?.dispose();
@@ -390,7 +398,7 @@ function App() {
     const timer = window.setInterval(() => {
       setShiftElapsed((t) => t + 1);
       setThreat((t) => Math.min(100, t + (cameraView ? 0.4 : 0.9) * settings.difficulty));
-      setFlashCooldown((c) => Math.max(0, c - 1));
+      setGunCooldown((c) => Math.max(0, c - 1));
     }, 1000);
     return () => window.clearInterval(timer);
   }, [status, cameraView, settings.difficulty]);
@@ -433,11 +441,11 @@ function App() {
       }
       if (key === 'f') {
         event.preventDefault();
-        useFlashDefense();
+        useGunAttack();
       }
       if (key === ' ') {
         event.preventDefault();
-        useFlashDefense();
+        useGunAttack();
       }
       if (key === 'x') {
         event.preventDefault();
@@ -446,7 +454,7 @@ function App() {
     };
     window.addEventListener('keydown', onActionKey);
     return () => window.removeEventListener('keydown', onActionKey);
-  }, [status, currentRoomName, completedObjectives, evidence, flashCooldown]);
+  }, [status, currentRoomName, completedObjectives, evidence, gunCooldown]);
 
   useEffect(() => {
     if (status !== 'playing') return;
@@ -544,19 +552,18 @@ function App() {
     gameRef.current?.spawnGeneratedMonster();
   }
 
-  function useFlashDefense() {
-    if (flashCooldown > 0) {
-      addLog(`Flashlight recharging for ${flashCooldown}s.`);
+  function useGunAttack() {
+    if (gunCooldown > 0) {
+      addLog(`Gun reloading for ${gunCooldown}s.`);
       return;
     }
-    setFlashCooldown(8);
-    setPower((p) => Math.max(0, p - 5));
+    setGunCooldown(1);
+    setPower((p) => Math.max(0, p - 2));
     const result = gameRef.current?.damageMonster(34);
     if (!result) setThreat((t) => Math.max(0, t - 24));
-    gameRef.current?.applyHallucination('shadow_flash', 35, 'alarm_blip');
     setScreenFx('shadow_flash');
-    window.setTimeout(() => setScreenFx('idle'), 900);
-    addLog(result ? 'Flash pulse damaged the generated monster.' : 'Flash pulse forced the hallucination back into the cameras.');
+    window.setTimeout(() => setScreenFx('idle'), 450);
+    addLog(result ? 'Bullet hit the generated bot.' : 'Shot fired into the hallucination static.');
   }
 
   function attemptExtract() {
@@ -584,7 +591,7 @@ function App() {
       <div className="hud topLeft">
         <div className="brand">Hallucination Shift</div>
         <div className="nightStatus">
-          <span>{status === 'playing' ? `MONSTERS ${defeatedMonsters}/${targetDefeats}` : '12 AM'}</span>
+          <span>{status === 'playing' ? `BOTS ${defeatedMonsters}/${targetDefeats}` : '12 AM'}</span>
           <b>{threatLabel}</b>
         </div>
         <div className="meterRow"><span>Health</span><b>{Math.round(health)}%</b></div>
@@ -608,21 +615,21 @@ function App() {
         <div>WASD: patrol</div>
         <div>Mouse: look</div>
         <div>E: cameras</div>
-        <div>C: generate monster</div>
-        <div>F / Space: fight monster</div>
+        <div>C: generate bot</div>
+        <div>F / Space: shoot bot</div>
         <div>X: extract</div>
         <div>Generated monsters can attack. Fight them back.</div>
         <button
           className="panicButton"
           onClick={() => status === 'playing' && collectEvidence()}
         >
-          Generate Monster
+          Generate Bot
         </button>
         <button
           className="panicButton"
-          onClick={() => status === 'playing' && useFlashDefense()}
+          onClick={() => status === 'playing' && useGunAttack()}
         >
-          Fight Monster
+          Shoot Bot
         </button>
         <button
           className="panicButton"
@@ -657,7 +664,7 @@ function App() {
 
       {status === 'playing' && (
         <div className="objectivePanel monsterPanel">
-          <div className="objectiveTitle">Generated Hallucination Monster</div>
+          <div className="objectiveTitle">AI Hallucination Generated Bot</div>
           <div className="objectiveCurrent">
             {activeMonster ? `${activeMonster.name} // ${activeMonster.trait}` : 'No active monster // the house is generating one'}
           </div>
@@ -675,9 +682,9 @@ function App() {
             </div>
           )}
           <div className="objectiveList">
-            <div className={defeatedMonsters >= 1 ? 'done' : ''}><b>{defeatedMonsters >= 1 ? 'DONE' : 'LOCKED'}</b><span>Destabilize first generated monster</span></div>
-            <div className={defeatedMonsters >= 3 ? 'done' : ''}><b>{defeatedMonsters >= 3 ? 'DONE' : 'LOCKED'}</b><span>Survive three unique monster builds</span></div>
-            <div className={defeatedMonsters >= targetDefeats ? 'done' : ''}><b>{defeatedMonsters >= targetDefeats ? 'DONE' : 'OPEN'}</b><span>Defeat {targetDefeats} monsters, then extract</span></div>
+            <div className={defeatedMonsters >= 1 ? 'done' : ''}><b>{defeatedMonsters >= 1 ? 'DONE' : 'LOCKED'}</b><span>Destabilize the first generated bot</span></div>
+            <div className={defeatedMonsters >= 3 ? 'done' : ''}><b>{defeatedMonsters >= 3 ? 'DONE' : 'LOCKED'}</b><span>Survive three unique bot builds</span></div>
+            <div className={defeatedMonsters >= targetDefeats ? 'done' : ''}><b>{defeatedMonsters >= targetDefeats ? 'DONE' : 'OPEN'}</b><span>Defeat {targetDefeats} bots, then extract</span></div>
           </div>
         </div>
       )}
@@ -704,7 +711,7 @@ function App() {
             <h1>Fight The Generated Monsters</h1>
             <p>
               The house is generating monsters from bad prompts, fake citations, and impossible camera feeds.
-              They generate as random 3D bodies, stalk you, attack when close, and can be destabilized with flash pulses.
+              They generate as random 3D bodies, stalk you, attack when close, and can be destabilized with bullets.
             </p>
             <p className="small">F or Space damages active monsters. Cameras slow generation but drain power. Defeat five monsters and return to the office to extract.</p>
             <button onClick={beginShift}>Enter House</button>
@@ -719,7 +726,7 @@ function App() {
             <label>FOV <input type="range" min="62" max="98" step="1" value={settings.fov} onChange={(e) => setSettings((s) => ({ ...s, fov: Number(e.target.value) }))} /></label>
             <label>Difficulty <input type="range" min="0.7" max="1.8" step="0.1" value={settings.difficulty} onChange={(e) => setSettings((s) => ({ ...s, difficulty: Number(e.target.value) }))} /></label>
           </div>
-          <p className="small">Controls: WASD move, mouse look, E cameras, F flashlight pulse, buttons collect/extract.</p>
+          <p className="small">Controls: WASD move, mouse look, E cameras, F/Space shoot, buttons collect/extract.</p>
           <button onClick={() => setStatus('menu')}>Back</button>
         </div>
       )}
@@ -786,6 +793,34 @@ function createGame(container: HTMLDivElement, callbacks: {
   flashlight.shadow.mapSize.set(1024, 1024);
   scene.add(flashlight, flashlight.target);
 
+  scene.add(camera);
+  const weaponGroup = new THREE.Group();
+  const gunBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.18, 0.48),
+    new THREE.MeshStandardMaterial({ color: 0x11131a, roughness: 0.34, metalness: 0.55 }),
+  );
+  gunBody.position.set(0.32, -0.26, -0.58);
+  const gunBarrel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.045, 0.46, 12),
+    new THREE.MeshStandardMaterial({ color: 0x232735, roughness: 0.28, metalness: 0.7 }),
+  );
+  gunBarrel.rotation.x = Math.PI / 2;
+  gunBarrel.position.set(0.32, -0.21, -0.9);
+  const gunGrip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.32, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x08090d, roughness: 0.6, metalness: 0.25 }),
+  );
+  gunGrip.position.set(0.32, -0.45, -0.48);
+  gunGrip.rotation.x = -0.28;
+  const muzzleFlash = new THREE.Mesh(
+    new THREE.ConeGeometry(0.13, 0.42, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffdf5a, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  muzzleFlash.rotation.x = -Math.PI / 2;
+  muzzleFlash.position.set(0.32, -0.21, -1.16);
+  weaponGroup.add(gunBody, gunBarrel, gunGrip, muzzleFlash);
+  camera.add(weaponGroup);
+
   const redLight = new THREE.PointLight(0xff1744, 0.8, 18);
   redLight.position.set(-8, 2.2, -9);
   scene.add(redLight);
@@ -803,6 +838,7 @@ function createGame(container: HTMLDivElement, callbacks: {
   let effectTimer = 0;
   let jumpscareCooldown = 0;
   let stepTimer = 0;
+  let muzzleTimer = 0;
 
   function makeCanvasTexture(draw: (ctx: CanvasRenderingContext2D, size: number) => void, size = 512) {
     const canvas = document.createElement('canvas');
@@ -976,12 +1012,17 @@ function createGame(container: HTMLDivElement, callbacks: {
     health: number;
     maxHealth: number;
     attackCooldown: number;
+    hitFlash: number;
+    healthFill: THREE.Mesh;
+    healthBar: THREE.Group;
     generated: boolean;
     eyes: THREE.Mesh[];
     shards: THREE.Mesh[];
   };
 
   const monsters: MonsterRig[] = [];
+  const damageFloaters: { mesh: THREE.Mesh; ttl: number; velocity: THREE.Vector3 }[] = [];
+  const bulletTracers: { mesh: THREE.Mesh; ttl: number }[] = [];
 
   function monsterInfo(monster: MonsterRig): GeneratedMonsterInfo {
     return {
@@ -1043,6 +1084,21 @@ function createGame(container: HTMLDivElement, callbacks: {
     legs.position.y = 0.18;
     group.add(leftArm, rightArm, legs);
 
+    const healthBar = new THREE.Group();
+    const healthBack = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.14, 0.035),
+      new THREE.MeshBasicMaterial({ color: 0x160107, transparent: true, opacity: 0.86 }),
+    );
+    const healthFill = new THREE.Mesh(
+      new THREE.BoxGeometry(1.48, 0.08, 0.04),
+      new THREE.MeshBasicMaterial({ color: 0x63ffe2, transparent: true, opacity: 0.96 }),
+    );
+    healthFill.position.z = 0.012;
+    healthBar.add(healthBack, healthFill);
+    healthBar.position.y = 3.08;
+    healthBar.visible = generated;
+    group.add(healthBar);
+
     group.name = name;
     group.position.copy(home);
     group.visible = true;
@@ -1059,12 +1115,64 @@ function createGame(container: HTMLDivElement, callbacks: {
       health: maxHealth,
       maxHealth,
       attackCooldown: 2.5,
+      hitFlash: 0,
+      healthFill,
+      healthBar,
       generated,
       eyes,
       shards,
     };
     monsters.push(rig);
     return rig;
+  }
+
+  function makeDamageTexture(text: string) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = '900 44px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#120005';
+    ctx.strokeText(text, 128, 48);
+    ctx.fillStyle = '#ffdf5a';
+    ctx.fillText(text, 128, 48);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }
+
+  function spawnDamageFloater(amount: number, position: THREE.Vector3) {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.15, 0.42),
+      new THREE.MeshBasicMaterial({ map: makeDamageTexture(`-${amount}`), transparent: true, depthWrite: false }),
+    );
+    mesh.position.copy(position).add(new THREE.Vector3(0, 2.35, 0));
+    scene.add(mesh);
+    damageFloaters.push({ mesh, ttl: 0.85, velocity: new THREE.Vector3((Math.random() - 0.5) * 0.32, 1.35, 0) });
+  }
+
+  function spawnBulletTracer(targetPosition?: THREE.Vector3) {
+    const start = new THREE.Vector3(0.32, -0.21, -1.08).applyMatrix4(camera.matrixWorld);
+    const fallback = new THREE.Vector3(0, 0, -16).applyMatrix4(camera.matrixWorld);
+    const end = targetPosition ? targetPosition.clone().add(new THREE.Vector3(0, 1.45, 0)) : fallback;
+    const direction = end.clone().sub(start);
+    const length = Math.max(0.4, direction.length());
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.006, length, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffdf5a, transparent: true, opacity: 0.92, depthWrite: false }),
+    );
+    mesh.position.copy(start).add(end).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+    scene.add(mesh);
+    bulletTracers.push({ mesh, ttl: 0.16 });
+    muzzleTimer = 0.12;
+    weaponGroup.position.z = 0.08;
+    weaponGroup.rotation.x = 0.08;
+    audio.gunshot();
   }
 
   createMonster('Token Mimic', 0xff4c91, new THREE.Vector3(-6.4, 0, -11.5), 0.1);
@@ -1174,11 +1282,6 @@ function createGame(container: HTMLDivElement, callbacks: {
       effectTimer = cameraMode ? Math.max(effectTimer, 0.6) : effectTimer;
       audio.cameraToggle(cameraMode);
     }
-    if (e.key.toLowerCase() === 'f') {
-      flashlight.intensity = 60;
-      audio.flashlight();
-      window.setTimeout(() => { flashlight.intensity = 28; }, 140);
-    }
   };
   const onKeyUp = (e: KeyboardEvent) => keys.delete(e.key.toLowerCase());
   window.addEventListener('keydown', onKeyDown);
@@ -1258,6 +1361,7 @@ function createGame(container: HTMLDivElement, callbacks: {
 
     monsters.forEach((monster, i) => {
       if (monster.attackCooldown > 0) monster.attackCooldown -= dt;
+      if (monster.hitFlash > 0) monster.hitFlash = Math.max(0, monster.hitFlash - dt * 2.9);
       const active = monster.generated ? 1 : effectTimer > 0 ? 1 : 0;
       const desiredAnger = active ? 1 : 0.12;
       monster.anger = THREE.MathUtils.damp(monster.anger, desiredAnger, 2.4, dt);
@@ -1270,8 +1374,18 @@ function createGame(container: HTMLDivElement, callbacks: {
       monster.group.position.lerp(active ? targetPosition : homeTarget, dt * (monster.generated ? 0.32 + monster.anger * 0.22 : active ? 0.72 : 0.35));
       monster.group.lookAt(camera.position.x, 1.25, camera.position.z);
       const wobble = 1 + Math.sin(elapsed * (5.5 + i) + monster.phase) * 0.03 + monster.anger * 0.12;
-      monster.group.scale.set(wobble, 1 + monster.anger * 0.18, wobble);
+      const hitPulse = monster.hitFlash * 0.5;
+      monster.group.scale.set(wobble + hitPulse, 1 + monster.anger * 0.18 + hitPulse, wobble + hitPulse);
       if (monster.generated) {
+        const healthPct = Math.max(0, Math.min(1, monster.health / monster.maxHealth));
+        monster.healthBar.visible = monster.group.visible && monster.health > 0;
+        monster.healthBar.quaternion.copy(camera.quaternion);
+        monster.healthBar.scale.setScalar(1 + monster.hitFlash * 0.45);
+        monster.healthFill.scale.x = Math.max(0.001, healthPct);
+        monster.healthFill.position.x = -0.74 * (1 - healthPct);
+        (monster.healthFill.material as THREE.MeshBasicMaterial).color.setHex(
+          healthPct > 0.55 ? 0x63ffe2 : healthPct > 0.25 ? 0xffdf5a : 0xff315f,
+        );
         const distanceToPlayer = monster.group.position.distanceTo(new THREE.Vector3(camera.position.x, 0, camera.position.z));
         if (distanceToPlayer < 2.05 && monster.attackCooldown <= 0 && !frozen) {
           monster.attackCooldown = 2.6;
@@ -1291,6 +1405,42 @@ function createGame(container: HTMLDivElement, callbacks: {
         shard.position.y += Math.sin(elapsed * 2.6 + shardIndex) * 0.004;
       });
     });
+
+    for (let i = damageFloaters.length - 1; i >= 0; i--) {
+      const floater = damageFloaters[i];
+      floater.ttl -= dt;
+      floater.mesh.position.addScaledVector(floater.velocity, dt);
+      floater.mesh.quaternion.copy(camera.quaternion);
+      const material = floater.mesh.material as THREE.MeshBasicMaterial;
+      material.opacity = Math.max(0, floater.ttl / 0.85);
+      floater.mesh.scale.setScalar(1 + (1 - material.opacity) * 0.35);
+      if (floater.ttl <= 0) {
+        scene.remove(floater.mesh);
+        floater.mesh.geometry.dispose();
+        material.map?.dispose();
+        material.dispose();
+        damageFloaters.splice(i, 1);
+      }
+    }
+
+    for (let i = bulletTracers.length - 1; i >= 0; i--) {
+      const tracer = bulletTracers[i];
+      tracer.ttl -= dt;
+      const material = tracer.mesh.material as THREE.MeshBasicMaterial;
+      material.opacity = Math.max(0, tracer.ttl / 0.16);
+      if (tracer.ttl <= 0) {
+        scene.remove(tracer.mesh);
+        tracer.mesh.geometry.dispose();
+        material.dispose();
+        bulletTracers.splice(i, 1);
+      }
+    }
+
+    if (muzzleTimer > 0) muzzleTimer = Math.max(0, muzzleTimer - dt);
+    (muzzleFlash.material as THREE.MeshBasicMaterial).opacity = muzzleTimer > 0 ? muzzleTimer / 0.12 : 0;
+    muzzleFlash.scale.setScalar(0.8 + Math.random() * 0.45);
+    weaponGroup.position.z = THREE.MathUtils.damp(weaponGroup.position.z, 0, 16, dt);
+    weaponGroup.rotation.x = THREE.MathUtils.damp(weaponGroup.rotation.x, 0, 18, dt);
 
     if (effectTimer > 0) {
       effectTimer -= dt;
@@ -1368,13 +1518,18 @@ function createGame(container: HTMLDivElement, callbacks: {
     },
     damageMonster(amount: number) {
       const monster = monsters.find((item) => item.generated && item.health > 0 && item.group.visible);
+      spawnBulletTracer(monster?.group.position);
       if (!monster) return null;
       monster.health = Math.max(0, monster.health - amount);
       monster.anger = Math.min(1.8, monster.anger + 0.18);
+      monster.hitFlash = 0.35;
+      monster.attackCooldown = Math.max(monster.attackCooldown, 0.45);
+      spawnDamageFloater(amount, monster.group.position.clone());
       monster.group.scale.multiplyScalar(1.08);
       visualEffect = 'shadow_flash';
       effectTimer = Math.max(effectTimer, 0.8);
       if (monster.health <= 0) {
+        monster.healthBar.visible = false;
         monster.group.visible = false;
         callbacks.onMonsterDefeated(monsterInfo(monster));
       } else {
